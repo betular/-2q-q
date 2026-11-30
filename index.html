@@ -1,0 +1,225 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>3B Elektrik Alan (-q ve -2q)</title>
+
+  <script src="https://aframe.io/releases/1.2.0/aframe.min.js"></script>
+  <script src="https://raw.githack.com/AR-js-org/AR.js/3.4.5/aframe/build/aframe-ar.js"></script>
+</head>
+
+<body style="margin:0; overflow:hidden;">
+
+<a-scene embedded arjs="sourceType: webcam; debugUIEnabled: false;">
+
+  <a-marker preset="hiro">
+
+    <!-- YÜKLER -->
+    <a-sphere position="-0.65 0 0" radius="0.15" color="blue"></a-sphere>
+    <a-sphere position="0.65 0 0" radius="0.15" color="blue"></a-sphere>
+
+    <!-- ETİKETLER -->
+    <a-entity position="-0.65 0.35 0">
+      <a-plane width="0.75" height="0.25" color="black"></a-plane>
+      <a-text value="-q" color="white"
+        align="center" position="0 0 0.02" width="3"></a-text>
+    </a-entity>
+
+    <a-entity position="0.65 0.35 0">
+      <a-plane width="0.75" height="0.25" color="black"></a-plane>
+      <a-text value="-2q" color="white"
+        align="center" position="0 0 0.02" width="3"></a-text>
+    </a-entity>
+
+    <a-entity id="field"></a-entity>
+
+  </a-marker>
+
+  <a-entity camera></a-entity>
+
+</a-scene>
+
+<script>
+
+const field = document.querySelector("#field");
+
+const charges = [
+  {x:-0.65,y:0,z:0,q:-1},
+  {x: 0.65,y:0,z:0,q:-2}
+];
+
+// ELEKTRİK ALANI
+function E(x,y,z){
+
+  let Ex=0,Ey=0,Ez=0;
+
+  for(let c of charges){
+
+    let dx=x-c.x;
+    let dy=y-c.y;
+    let dz=z-c.z;
+
+    let r=Math.sqrt(dx*dx+dy*dy+dz*dz);
+
+    if(r<0.05) continue;
+
+    Ex+=c.q*dx/(r*r*r);
+    Ey+=c.q*dy/(r*r*r);
+    Ez+=c.q*dz/(r*r*r);
+  }
+
+  return {Ex,Ey,Ez};
+}
+
+// ALAN ÇİZGİSİ
+function createLine(x,y,z){
+
+  let points=[];
+  let target=null;
+
+  for(let i=0;i<2000;i++){
+
+    let f=E(x,y,z);
+
+    let mag=Math.sqrt(
+      f.Ex*f.Ex+f.Ey*f.Ey+f.Ez*f.Ez
+    );
+
+    if(mag<0.000001) break;
+
+    const step=0.025;
+
+    let nx=x+f.Ex/mag*step;
+    let ny=y+f.Ey/mag*step;
+    let nz=z+f.Ez/mag*step;
+
+    let reached=false;
+
+    for(let c of charges){
+
+      let d=Math.sqrt(
+        (nx-c.x)**2+
+        (ny-c.y)**2+
+        (nz-c.z)**2
+      );
+
+      if(d<0.16){
+        reached=true;
+        target=c;
+        break;
+      }
+    }
+
+    points.push({x,y,z,nx,ny,nz});
+
+    if(reached) break;
+
+    x=nx;
+    y=ny;
+    z=nz;
+  }
+
+  if(!target) return null;
+
+  // ÇİZGİLER
+  points.forEach((p,i)=>{
+
+    let line=document.createElement("a-entity");
+
+    line.setAttribute("line",{
+      start:`${p.x} ${p.y} ${p.z}`,
+      end:`${p.nx} ${p.ny} ${p.nz}`,
+      color:"yellow"
+    });
+
+    field.appendChild(line);
+
+    // AZ SAYIDA OK
+    if(i>0 && i%100===0){
+
+      let dir=new AFRAME.THREE.Vector3(
+        p.nx-p.x,
+        p.ny-p.y,
+        p.nz-p.z
+      ).normalize();
+
+      let arrow=document.createElement("a-entity");
+
+      let cone=document.createElement("a-cone");
+
+      cone.setAttribute("radius-bottom","0.025");
+      cone.setAttribute("radius-top","0");
+      cone.setAttribute("height","0.07");
+      cone.setAttribute("color","yellow");
+
+      arrow.appendChild(cone);
+
+      arrow.setAttribute(
+        "position",
+        `${p.nx} ${p.ny} ${p.nz}`
+      );
+
+      let q=new AFRAME.THREE.Quaternion();
+
+      q.setFromUnitVectors(
+        new AFRAME.THREE.Vector3(0,1,0),
+        dir
+      );
+
+      arrow.object3D.quaternion.copy(q);
+
+      field.appendChild(arrow);
+    }
+  });
+
+  return target;
+}
+
+// 36 BAŞLANGIÇ YÖNÜ
+// Fibonacci küresel dağılım
+const totalLines=36;
+const startRadius=8;
+const goldenAngle=Math.PI*(3-Math.sqrt(5));
+
+let directions=[];
+
+for(let i=0;i<totalLines;i++){
+
+  let yy=1-2*(i+0.5)/totalLines;
+  let rr=Math.sqrt(1-yy*yy);
+  let theta=goldenAngle*i;
+
+  directions.push({
+    x:rr*Math.cos(theta),
+    y:yy,
+    z:rr*Math.sin(theta)
+  });
+}
+
+// ÇİZGİLERİ TAKİP ET
+let leftLines=0;
+let rightLines=0;
+
+for(let d of directions){
+
+  let target=createLine(
+    startRadius*d.x,
+    startRadius*d.y,
+    startRadius*d.z
+  );
+
+  if(target){
+
+    if(target.q===-1) leftLines++;
+    else rightLines++;
+  }
+}
+
+console.log("−q çizgileri:",leftLines);
+console.log("−2q çizgileri:",rightLines);
+
+</script>
+
+</body>
+</html>
